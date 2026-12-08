@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Where the work has travelled</title>
+<script src="https://unpkg.com/d3@7.9.0/dist/d3.min.js" integrity="sha384-CjloA8y00+1SDAUkjs099PVfnY2KmDC2BZnws9kh8D/lX1s46w6EPhpXdqMfjK6i" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/topojson-client@3.1.0/dist/topojson-client.min.js" integrity="sha384-Ukv1p/xTma6P4/2bY5KzWBw+ydSpXmhCMtyciIQVDJ1RmOxtCYNMF1uXT9T63H67" crossorigin="anonymous"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root, html[data-theme="light"] { --bg:#f1f1ec;--ink:#1e1e1c;--accent:#2545b8;--accent-deep:#16308a;--muted:#62625c;--surface:#ffffff;--rule:rgb(30 30 28 / 18%);--rule-soft:rgb(30 30 28 / 10%);--tag:#e6e6df;--fig-bg:#ffffff;--fig-ink:#4a4a45;--fig-rule:#d4d4cc;--dim:#2a2a27;--vignette:transparent;color-scheme:light; }
+  html[data-theme="dark"] { --bg:#191918;--ink:#ecece6;--accent:#93a9f5;--accent-deep:#b9c7fa;--muted:#aeaea6;--surface:#242422;--rule:rgb(236 236 230 / 20%);--rule-soft:rgb(236 236 230 / 10%);--tag:#30302d;--fig-bg:#20201e;--fig-ink:#cfcfc8;--fig-rule:#474742;--dim:#0d0d0c;--vignette:transparent;color-scheme:dark; }
+  html, body { margin:0; padding:0; background:var(--bg); color:var(--ink);
+    font-family:'IBM Plex Sans', system-ui, sans-serif; }
+  #wrap { display:flex; gap:12px; padding:12px; height:100vh; box-sizing:border-box; }
+  #stage { flex:1 1 auto; position:relative; min-width:0; border-radius:0; overflow:hidden;
+    box-shadow:inset 0 0 0 1px var(--rule); }
+  svg { display:block; width:100%; height:100%; cursor:grab; }
+  svg:active { cursor:grabbing; }
+  .hint { position:absolute; left:10px; bottom:9px; font-family:'IBM Plex Sans', system-ui, sans-serif;
+    font-size:10px; letter-spacing:.1em; text-transform:uppercase;
+    color:color-mix(in oklab, var(--ink) 50%, transparent); pointer-events:none; }
+  .zoombar { position:absolute; right:10px; top:10px; display:flex; gap:6px; }
+  .zoombar button { width:26px; height:26px; border-radius:0; cursor:pointer;
+    background:color-mix(in oklab, var(--surface) 92%, transparent);
+    border:1px solid var(--rule);
+    color:var(--ink); font-size:13px; line-height:1; }
+  .zoombar button:hover { border-color:var(--accent); color:var(--accent); }
+  aside { flex:0 0 clamp(230px, 32%, 320px); overflow-y:auto; display:flex; flex-direction:column; gap:1px; }
+  .head { font-family:'IBM Plex Sans', system-ui, sans-serif; font-size:9.5px; letter-spacing:.12em;
+    text-transform:uppercase; color:var(--accent); padding:10px 6px 4px; }
+  .head:first-child { padding-top:2px; }
+  .row { display:grid; grid-template-columns:1fr auto; gap:6px; align-items:baseline;
+    padding:6px; border-radius:0; cursor:pointer; transition:background .12s ease; }
+  .row:hover, .row.on { background:color-mix(in oklab, var(--accent) 15%, transparent); }
+  .row .c { font-size:12.5px; line-height:1.3; }
+  .row .y { font-family:'IBM Plex Sans', system-ui, sans-serif; font-size:10.5px;
+    color:var(--muted); font-variant-numeric:tabular-nums; }
+  .row .d { grid-column:1 / -1; font-size:11px; line-height:1.45; color:var(--muted); }
+  /* detail sheet */
+  #sheet { position:absolute; inset:0; display:none; flex-direction:column;
+    background:color-mix(in oklab, var(--bg) 96%, transparent);
+    backdrop-filter:blur(6px); padding:16px; overflow-y:auto; z-index:6; }
+  #sheet.open { display:flex; }
+  #sheet .top { display:flex; align-items:flex-start; justify-content:space-between; gap:14px; }
+  #sheet .kick { font-family:'IBM Plex Sans', system-ui, sans-serif; font-size:10px; letter-spacing:.12em;
+    text-transform:uppercase; color:var(--accent); }
+  #sheet h2 { margin:6px 0 0; font-family:'IBM Plex Mono', ui-monospace, monospace; font-size:22px;
+    font-weight:500; letter-spacing:-0.02em; }
+  #sheet .sub { margin:2px 0 0; font-size:12px; color:var(--muted); }
+  #sheet p.body { margin:12px 0 0; max-width:62ch; font-size:13.5px; line-height:1.6;
+    color:color-mix(in oklab, var(--ink) 82%, transparent); }
+  #sheet ul { margin:10px 0 0; padding:0; list-style:none; display:flex; flex-direction:column; gap:5px; }
+  #sheet li { display:flex; gap:8px; font-size:13px; line-height:1.5;
+    color:color-mix(in oklab, var(--ink) 82%, transparent); }
+  #sheet li b { color:var(--accent); font-weight:400; }
+  #sheet .sec { margin-top:18px; font-family:'IBM Plex Sans', system-ui, sans-serif; font-size:10px;
+    letter-spacing:.12em; text-transform:uppercase;
+    color:color-mix(in oklab, var(--ink) 50%, transparent); }
+  .projlinks { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
+  .projlinks button { font:inherit; font-size:12px; padding:5px 10px; border-radius:0; cursor:pointer;
+    background:transparent; border:1px solid color-mix(in oklab, var(--accent) 45%, transparent);
+    color:var(--accent); }
+  .projlinks button:hover { background:color-mix(in oklab, var(--accent) 14%, transparent); }
+  .close { font:inherit; font-size:12px; letter-spacing:.06em; color:var(--accent);
+    background:none; border:none; cursor:pointer; padding:0; }
+  @media (max-width: 700px) {
+    #wrap { flex-direction: column; padding: 10px; gap: 10px; }
+    #stage { flex: 1 1 auto; min-height: 300px; }
+    aside { flex: 0 0 auto; max-height: 38vh; }
+    .hint { font-size: 9px; }
+    .zoombar button { width: 30px; height: 30px; }
+  }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <svg id="svg" role="img" aria-label="World map of studies, host laboratories and conference travel"></svg>
+    <div class="zoombar">
+      <button id="zin" title="Zoom in" aria-label="Zoom in">+</button>
+      <button id="zout" title="Zoom out" aria-label="Zoom out">−</button>
+      <button id="zreset" title="Reset" aria-label="Reset view">⟲</button>
+    </div>
+    <span class="hint">Scroll to zoom · drag to pan · select a marker</span>
+    <div id="sheet" role="dialog" aria-label="Place detail"></div>
+  </div>
+  <aside id="list" aria-label="Places"></aside>
+</div>
+<script>
+const PLACES = [
+  { id:"bhiwani", city:"Bhiwani", lon:76.13, lat:28.79, group:"study", year:"—",
+    kicker:"Haryana, India", title:"Bhiwani", sub:"Home town",
+    body:"Where I grew up and finished school, before moving to Delhi for a chemistry degree." },
+
+  { id:"delhi", city:"New Delhi", lon:77.21, lat:28.61, group:"study", year:"2018–21",
+    kicker:"University of Delhi", title:"New Delhi", sub:"BSc (Hons) Chemistry",
+    body:"Three years of synthesis and classical characterisation. Everything measured here was an average over a beaker — the reason I later went looking for single-molecule methods." },
+
+  { id:"gandhinagar", city:"Gandhinagar", lon:72.63, lat:23.22, group:"study", year:"2021–23",
+    kicker:"IIT Gandhinagar", title:"Gandhinagar", sub:"MSc Chemistry · ranked 2nd of 25",
+    body:"Master's work on plasmon-driven photocatalysis: gold nanoprism substrates tuned to convert near-infrared light into hydrogen, with the parameter space mapped by design of experiments rather than one variable at a time.",
+    projects:[{id:"masters", label:"Plasmon-driven NIR-to-hydrogen photocatalysis"}] },
+
+  { id:"bengaluru", city:"Bengaluru", lon:77.59, lat:12.97, group:"study", year:"2022",
+    kicker:"JNCASR", title:"Bengaluru", sub:"Research internship",
+    body:"Amplifying a magneto-optical signal too weak to measure on its own, using a plasmonic field in Ag–CsPbBr₃ hybrid nanostructures.",
+    projects:[{id:"internship", label:"Plasmon-enhanced magneto-optics"}] },
+
+  { id:"osaka", city:"Osaka", lon:135.50, lat:34.69, group:"study", year:"2021",
+    kicker:"Osaka University", title:"Osaka", sub:"Summer research internship",
+    body:"A summer research internship at Osaka University — my first time working in a lab abroad, and the point at which an international research career started to look possible." },
+
+  { id:"leipzig", city:"Leipzig", lon:12.37, lat:51.34, group:"base", year:"2023–",
+    kicker:"Universität Leipzig", title:"Leipzig", sub:"PhD, Biophysics · Marie Skłodowska-Curie Fellow",
+    body:"Home lab for the doctorate, in Prof. Ralf Seidel's group at the Peter Debye Institute. Most of the DNA-nanotechnology work happens here: temperature-responsive strand displacement, quencher-induced blinking super-resolution, and the plasmonic–DNA nanochannel.",
+    projects:[
+      {id:"strand-displacement", label:"Temperature-responsive strand displacement"},
+      {id:"dye-thermometry", label:"Quencher-induced blinking thermometry"},
+      {id:"nanopore-sers", label:"AuNP-encapsulated DNA nanopore for SERS"},
+      {id:"nanopore-translocation", label:"Thermally controlled plasmonic nanochannel"}] },
+
+  { id:"delft", city:"Delft", lon:4.36, lat:52.01, group:"base", year:"2024–",
+    kicker:"TU Delft · Joo Lab", title:"Delft", sub:"Secondment, Kavli Institute of Nanoscience",
+    body:"Where the high-throughput work is done: SPARXS and its variable-temperature extension, measuring binding kinetics for a whole DNA library in a single experiment, plus the maximum-likelihood correction behind the rates.",
+    projects:[
+      {id:"thermosparxs", label:"Thermo-SPARXS"},
+      {id:"mle", label:"Cut-off corrected rate estimation"}] },
+
+  { id:"bolzano", city:"Bolzano", lon:11.35, lat:46.50, group:"conf", year:"2025",
+    kicker:"SMPS 2025", title:"Bolzano", sub:"Talk and poster",
+    body:"Single Molecule Physics and Spectroscopy. Presented the temperature dependence of strand displacement and the high-throughput kinetics work.",
+    projects:[{id:"strand-displacement", label:"Temperature-responsive strand displacement"}] },
+
+  { id:"utah", city:"Salt Lake City", lon:-111.89, lat:40.76, group:"conf", year:"2025",
+    kicker:"FNANO 2025 · Utah", title:"Salt Lake City", sub:"Contributed talk",
+    body:"Foundations of Nanoscience. A contributed talk on the DNA-nanotechnology side of the work.",
+    projects:[{id:"nanopore-sers", label:"AuNP-encapsulated DNA nanopore for SERS"}] },
+
+  { id:"jena", city:"Jena", lon:11.59, lat:50.93, group:"conf", year:"2024",
+    kicker:"DNA Nanotechnology conference", title:"Jena", sub:"Talk and poster",
+    body:"Presented the DNA-origami constructs and the super-resolution readout built around them.",
+    projects:[{id:"dye-thermometry", label:"Quencher-induced blinking thermometry"}] },
+
+  { id:"sanfrancisco", city:"San Francisco", lon:-122.42, lat:37.77, group:"conf", year:"2026",
+    kicker:"Biophysical Society Annual Meeting", title:"San Francisco", sub:"Poster · BPS Graduate Travel Award",
+    body:"Presented the sequencing-linked single-molecule kinetics platform to the biophysics community.",
+    projects:[{id:"thermosparxs", label:"Thermo-SPARXS"}] },
+
+  { id:"rome", city:"Rome", lon:12.50, lat:41.90, group:"conf", year:"2024",
+    kicker:"DYNAMO workshop · Tor Vergata", title:"Rome", sub:"Network workshop and collaboration",
+    body:"Consortium workshop and the working visit behind the strand-displacement collaboration with the Ricci group.",
+    projects:[{id:"strand-displacement", label:"Temperature-responsive strand displacement"}] },
+
+  { id:"mainz", city:"Mainz", lon:8.27, lat:49.99, group:"conf", year:"2024",
+    kicker:"Oxford Nanopore hackathon", title:"Mainz", sub:"Hackathon",
+    body:"Three days working against a nanopore data challenge with the Oxford Nanopore platform." },
+
+  { id:"paris", city:"Paris", lon:2.35, lat:48.86, group:"community", year:"2024–26",
+    kicker:"iGEM Grand Jamboree", title:"Paris", sub:"Judge, 2024, 2025 and 2026",
+    body:"Assessed international synthetic-biology teams on technical rigour, safety and communication." },
+
+  { id:"amsterdam", city:"Amsterdam", lon:4.90, lat:52.37, group:"community", year:"2026",
+    kicker:"Hello Tomorrow", title:"Amsterdam", sub:"Deeptech summit",
+    body:"Attended as a founder — market conversations around molecular measurement and the venture side of the work." },
+
+  { id:"berlin", city:"Berlin", lon:13.40, lat:52.52, group:"community", year:"2025",
+    kicker:"Falling Walls Science Summit", title:"Berlin", sub:"Science summit",
+    body:"Science and society programme; also where the SERS collaboration with the Kneipp group at HU Berlin sits." }
+];
+
+const GROUPS = [
+  { key:"study",     label:"Studies",              color:"var(--accent-soft)" },
+  { key:"base",      label:"Research bases",       color:"var(--accent-deep)" },
+  { key:"conf",      label:"Conferences",          color:"var(--accent)" },
+  { key:"community", label:"Judging & community",  color:"var(--accent-faint)" }
+];
+const colorOf = g => (GROUPS.find(x => x.key === g) || {}).color || "var(--accent)";
+const ROUTE = ["bhiwani","delhi","gandhinagar","osaka","bengaluru","leipzig","delft"]
+  .map(id => PLACES.find(p => p.id === id));
+
+// ---------- side list ----------
+const listEl = d3.select("#list");
+GROUPS.forEach(g => {
+  const data = PLACES.filter(p => p.group === g.key);
+  if (!data.length) return;
+  listEl.append("div").attr("class", "head").text(g.label);
+  const rows = listEl.selectAll(null).data(data).join("div")
+    .attr("class", "row")
+    .attr("data-id", d => d.id)
+    .on("mouseenter", (e, d) => highlight(d.id))
+    .on("mouseleave", () => highlight(null))
+    .on("click", (e, d) => openSheet(d));
+  rows.append("span").attr("class", "c").text(d => d.city);
+  rows.append("span").attr("class", "y").text(d => d.year);
+  rows.append("span").attr("class", "d").text(d => d.kicker);
+});
+
+function highlight(id) {
+  d3.selectAll(".marker").attr("opacity", d => !id || d.id === id ? 1 : 0.3);
+  d3.selectAll(".mlabel").attr("opacity", d => !id || d.id === id ? 1 : 0.2);
+  d3.selectAll(".row").classed("on", function () { return this.dataset.id === id; });
+}
+
+// ---------- detail sheet ----------
+const sheet = d3.select("#sheet");
+function openSheet(p) {
+  const projects = (p.projects || []).map(pr =>
+    `<button data-project="${pr.id}">${pr.label} →</button>`).join("");
+  sheet.html(`
+    <div class="top">
+      <div>
+        <div class="kick">${p.kicker}</div>
+        <h2>${p.title}</h2>
+        <p class="sub">${p.sub} · ${p.year}</p>
+      </div>
+      <button class="close" id="sheet-close">Close</button>
+    </div>
+    <p class="body">${p.body}</p>
+    ${projects ? `<div class="sec">Related projects</div><div class="projlinks">${projects}</div>` : ""}
+  `).classed("open", true);
+  document.getElementById("sheet-close").onclick = () => sheet.classed("open", false);
+  sheet.selectAll("[data-project]").on("click", function () {
+    parent.postMessage({ type: "open-project", id: this.dataset.project }, "*");
+  });
+}
+
+// ---------- map ----------
+const svg = d3.select("#svg");
+let projection, path, gRoot, W, H;
+
+d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2.0.2/countries-110m.json").then(topology => {
+  const countries = topojson.feature(topology, topology.objects.countries);
+  const borders = topojson.mesh(topology, topology.objects.countries, (a, b) => a !== b);
+
+  const zoom = d3.zoom().scaleExtent([1, 14]).on("zoom", ev => {
+    gRoot.attr("transform", ev.transform);
+    gRoot.selectAll(".marker circle.dot").attr("r", 5 / Math.sqrt(ev.transform.k));
+    gRoot.selectAll(".marker circle.hit").attr("r", 11 / ev.transform.k);
+    gRoot.selectAll(".mlabel")
+      .attr("font-size", 10.5 / ev.transform.k)
+      .attr("x", 9 / ev.transform.k)
+      .attr("y", 3.5 / ev.transform.k)
+      .attr("stroke-width", 2.6 / ev.transform.k)
+      .attr("opacity", ev.transform.k > 2.2 ? 1 : (d => d.dense ? 0 : 1));
+    gRoot.selectAll("path.route").attr("stroke-width", 1.2 / ev.transform.k)
+      .attr("stroke-dasharray", (4 / ev.transform.k) + " " + (4 / ev.transform.k));
+    gRoot.selectAll("path.border").attr("stroke-width", 0.6 / ev.transform.k);
+  });
+
+  function draw() {
+    const box = document.getElementById("stage");
+    W = box.clientWidth; H = box.clientHeight;
+    svg.attr("viewBox", `0 0 ${W} ${H}`);
+    svg.selectAll("*").remove();
+
+    // fill the panel: crop Antarctica and the empty Pacific rather than letterboxing
+    const land = { type:"FeatureCollection", features: countries.features };
+    projection = d3.geoNaturalEarth1()
+      .fitExtent([[-W * 0.04, -H * 0.16], [W * 1.04, H * 1.1]], land);
+    path = d3.geoPath(projection);
+    gRoot = svg.append("g");
+
+    gRoot.append("path").attr("d", path({ type: "Sphere" }))
+      .attr("fill", "var(--map-sea)").attr("stroke", "var(--rule-soft)");
+    gRoot.append("g").selectAll("path").data(countries.features).join("path")
+      .attr("d", path).attr("fill", "var(--map-land)");
+    gRoot.append("path").attr("class", "border").attr("d", path(borders))
+      .attr("fill", "none").attr("stroke", "var(--bg)").attr("stroke-width", 0.6);
+
+    gRoot.append("path").attr("class", "route")
+      .attr("d", path({ type: "LineString", coordinates: ROUTE.map(p => [p.lon, p.lat]) }))
+      .attr("fill", "none").attr("stroke", "var(--accent-soft)")
+      .attr("stroke-width", 1.2).attr("stroke-dasharray", "4 4").attr("opacity", 0.55);
+
+    // mark the ones that crowd at 1× so their labels stay hidden until zoomed
+    const dense = new Set(["bhiwani","delhi","gandhinagar","leipzig","jena","berlin","mainz","rome","bolzano","paris","amsterdam","delft"]);
+    PLACES.forEach(p => { p.dense = dense.has(p.id); });
+
+    const nodes = gRoot.append("g").selectAll("g.marker").data(PLACES).join("g")
+      .attr("class", "marker")
+      .attr("transform", d => { const xy = projection([d.lon, d.lat]); return `translate(${xy[0]},${xy[1]})`; });
+
+    nodes.append("circle").attr("class", "dot")
+      .attr("r", 5).attr("fill", d => colorOf(d.group));
+    nodes.append("text").attr("class", "mlabel")
+      .attr("x", 9).attr("y", 3.5).attr("font-size", 10.5)
+      .attr("fill", "var(--ink)").attr("pointer-events", "none")
+      .attr("paint-order", "stroke").attr("stroke", "var(--bg)")
+      .attr("stroke-width", 2.6).attr("stroke-linejoin", "round")
+      .attr("opacity", d => d.dense ? 0 : 1)
+      .text(d => d.city);
+    nodes.append("circle").attr("class", "hit")
+      .attr("r", 11).attr("fill", "transparent").style("cursor", "pointer")
+      .on("mouseenter", (e, d) => highlight(d.id))
+      .on("mouseleave", () => highlight(null))
+      .on("click", (e, d) => openSheet(d));
+
+    svg.call(zoom);
+  }
+
+  draw();
+  window.addEventListener("resize", draw);
+  d3.select("#zin").on("click", () => svg.transition().call(zoom.scaleBy, 1.6));
+  d3.select("#zout").on("click", () => svg.transition().call(zoom.scaleBy, 1 / 1.6));
+  d3.select("#zreset").on("click", () => svg.transition().call(zoom.transform, d3.zoomIdentity));
+});
+</script>
+<script>
+  window.addEventListener("message", e => { const d = e && e.data; if (d && d.type === "theme") document.documentElement.dataset.theme = d.value; });
+  try { const t = new URLSearchParams(location.search).get("theme"); if (t) document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
+</body>
+</html>
